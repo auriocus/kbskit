@@ -17,39 +17,40 @@ jobs:
                 os: [macos-15-intel, ubuntu-24.04, windows-2022]
         steps:
             - name: checkout repo
-              uses: actions/checkout@v2
+              uses: actions/checkout@v4
 
             - name: Install pandoc
               uses: pandoc/actions/setup@v1
 
-            - name: Install git sdk
+            - name: Setup MSYS2
               if: runner.os == 'Windows'
-              uses: git-for-windows/setup-git-for-windows-sdk@v1
+              uses: msys2/setup-msys2@v2
               with:
-                  flavor: full
-
-            - name: Fix MinGW binutils prefixes on Windows
-              if: runner.os == 'Windows'
-              shell: bash
-              run: |
-                MINGW_BIN=$(dirname "$(which gcc)")
-                for tool in ar ranlib windres strip dlltool ld nm objcopy objdump; do
-                  if [ -f "$MINGW_BIN/$tool.exe" ] && [ ! -f "$MINGW_BIN/x86_64-w64-mingw32-$tool.exe" ]; then
-                    cp "$MINGW_BIN/$tool.exe" "$MINGW_BIN/x86_64-w64-mingw32-$tool.exe"
-                  fi
-                done
+                  msystem: MINGW64
+                  update: true
+                  install: >-
+                      base-devel
+                      mingw-w64-x86_64-toolchain
+                      mingw-w64-x86_64-swig
 
             - name: Install dependencies on Linux
               if: runner.os == 'Linux'
               run: |
+                sudo apt-get update
                 sudo apt-get install -y libxcursor-dev libxft-dev libxss-dev
 
             - name: Install macOS dependencies
               if: runner.os == 'macOS'
               run: |
-                   brew install swig
+                brew install swig
 
-            - name: build application
+            - name: build application (Windows)
+              if: runner.os == 'Windows'
+              shell: msys2 {0}
+              run: ./make-ci.sh ${{ matrix.os }}
+
+            - name: build application (Unix)
+              if: runner.os != 'Windows'
               run: ./make-ci.sh ${{ matrix.os }}
 
             - name: upload result
@@ -96,3 +97,4 @@ jobs:
                   prerelease: false
                   files: |
                     tarballs/*.tar.bz2
+
